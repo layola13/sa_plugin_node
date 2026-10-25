@@ -27,26 +27,34 @@ pub fn build(b: *std.Build) void {
     });
 
     const http_client_module = b.createModule(.{
-        .root_source_file = b.path("../sa_plugin_http_client/src/http_saasm_api.zig"),
+        .root_source_file = b.path("../sci/src/runtime/sa_http_client.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
     });
+
 
     const http_server_module = b.createModule(.{
-        .root_source_file = b.path("../sa_plugin_http_server/src/http_saasm_api.zig"),
+        .root_source_file = b.path("../sci/src/runtime/sa_http_server.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
     });
-
-    const sa_net_primitives = b.createModule(.{
-        // NB: sci_root may be absolute (outside the build root), where
-        // b.path() panics; cwd_relative supports absolute paths.
-        .root_source_file = .{ .cwd_relative = b.pathJoin(&.{ sci_root, "src", "runtime", "sa_net_primitives.zig" }) },
+    http_server_module.addImport("plugin_api", plugin_api);
+    const sa_net_primitives_module = b.createModule(.{
+        .root_source_file = b.path("../sci/src/runtime/sa_net_primitives.zig"),
         .target = target,
         .optimize = optimize,
     });
+    const sa_ws_stream_module = b.createModule(.{
+        .root_source_file = b.path("../sci/src/runtime/sa_ws_stream.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    sa_ws_stream_module.addImport("sa_net_primitives", sa_net_primitives_module);
+    http_client_module.addImport("sa_net_primitives", sa_net_primitives_module);
+    http_server_module.addImport("sa_ws_stream", sa_ws_stream_module);
+    root_module.addImport("http_server", http_server_module);
 
     const sa_http2 = b.createModule(.{
         .root_source_file = .{ .cwd_relative = b.pathJoin(&.{ sci_root, "src", "runtime", "sa_http2.zig" }) },
@@ -65,14 +73,10 @@ pub fn build(b: *std.Build) void {
     root_module.addImport("sio", sio_module);
     root_module.addImport("sa_http2", sa_http2);
     http_client_module.addImport("plugin_api", plugin_api);
-    http_server_module.addImport("plugin_api", plugin_api);
-    http_client_module.addImport("sa_net_primitives", sa_net_primitives);
-    http_server_module.addImport("sa_net_primitives", sa_net_primitives);
     http_client_module.addImport("sio", sio_module);
     http_server_module.addImport("sio", sio_module);
     sa_http2.addImport("sio", sio_module);
     root_module.addImport("http_client", http_client_module);
-    root_module.addImport("http_server", http_server_module);
     root_module.addOptions("build_options", build_options);
 
     const lib = b.addLibrary(.{

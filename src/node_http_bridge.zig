@@ -1,6 +1,11 @@
 const std = @import("std");
 const sio = @import("sio");
 const http_client = @import("http_client");
+
+// Both HTTP cores live in sci (src/runtime/sa_http_client.zig and
+// sa_http_server.zig) and are compiled in as modules (see build.zig);
+// their shared sci runtime files arrive through the named imports
+// "sa_net_primitives" / "sa_ws_stream", so no file lands in two modules.
 const http_server = @import("http_server");
 
 fn appendJsonString(out: *std.array_list.Managed(u8), bytes: []const u8) !void {

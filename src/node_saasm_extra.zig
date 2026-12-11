@@ -9706,22 +9706,80 @@ pub export fn sa_node_plugin_sqlite_version_json(out_ptr: ?*?[*]const u8, out_le
 // generic plugin failure (AbiStatus.failed = 2), matching sa_std.h.
 const SQLITE_GATE_DENIED: u32 = 10;
 
+fn sqliteHexVal(c: u8) ?u8 {
+    return switch (c) {
+        '0'...'9' => c - '0',
+        'a'...'f' => c - 'a' + 10,
+        'A'...'F' => c - 'A' + 10,
+        else => null,
+    };
+}
+
 fn sqlitePathGateAllows(raw: []const u8) bool {
+    // The caller passes a length, sqlite takes a C string: an embedded
+    // NUL would make the gate check one path and sqlite open another.
+    if (std.mem.indexOfScalar(u8, raw, 0) != null) return false;
     var path = raw;
     var write = true;
+    var decoded: ?[]u8 = null;
+    defer if (decoded) |buf| std.heap.page_allocator.free(buf);
     if (std.mem.startsWith(u8, path, "file:")) {
         path = path[5..];
         if (std.mem.indexOfScalar(u8, path, '?')) |q| {
             const params = path[q + 1 ..];
             path = path[0..q];
-            if (std.mem.indexOf(u8, params, "mode=memory") != null) return true;
-            if (std.mem.indexOf(u8, params, "mode=ro") != null) write = false;
+            // Parse parameters item by item: a substring search lets
+            // "?x=mode=memory" pass as a memory db while sqlite creates
+            // a real file, and "?foo=mode=ro" downgrade a write open to
+            // a read check. Only a single exact mode= counts; duplicate
+            // or unknown modes stay a write. A vfs= parameter could
+            // redirect file access to a custom VFS, so it is denied.
+            var mode_count: usize = 0;
+            var mode_memory = false;
+            var mode_ro = false;
+            var items = std.mem.splitScalar(u8, params, '&');
+            while (items.next()) |item| {
+                if (std.mem.startsWith(u8, item, "mode=")) {
+                    mode_count += 1;
+                    const value = item[5..];
+                    if (std.mem.eql(u8, value, "memory")) mode_memory = true;
+                    if (std.mem.eql(u8, value, "ro")) mode_ro = true;
+                } else if (std.mem.startsWith(u8, item, "vfs=")) {
+                    return false;
+                }
+            }
+            if (mode_count == 1 and mode_memory) return true;
+            if (mode_count == 1 and mode_ro) write = false;
         }
         // file:///abs and file://host/abs forms: drop authority.
         if (std.mem.startsWith(u8, path, "//")) {
             const rest = path[2..];
             if (std.mem.indexOfScalar(u8, rest, '/')) |s| path = rest[s..];
         }
+        // sqlite percent-decodes URI paths (%70ct.db opens pct.db), so
+        // the policy must see the decoded path, not the encoded form.
+        // An invalid % escape stays literal, matching sqlite.
+        const buf = std.heap.page_allocator.alloc(u8, path.len) catch return false;
+        decoded = buf;
+        var out_len: usize = 0;
+        var i: usize = 0;
+        while (i < path.len) {
+            if (path[i] == '%' and i + 2 < path.len) {
+                if (sqliteHexVal(path[i + 1])) |hi| {
+                    if (sqliteHexVal(path[i + 2])) |lo| {
+                        buf[out_len] = hi * 16 + lo;
+                        out_len += 1;
+                        i += 3;
+                        continue;
+                    }
+                }
+            }
+            buf[out_len] = path[i];
+            out_len += 1;
+            i += 1;
+        }
+        path = buf[0..out_len];
+        if (std.mem.indexOfScalar(u8, path, 0) != null) return false;
     }
     if (path.len == 0 or std.mem.eql(u8, path, ":memory:")) return true;
     policy_bootstrap.policyBootstrap();
@@ -10027,7 +10085,8 @@ pub export fn sa_node_plugin_sqlite_backup_finish(backup_ptr: ?*anyopaque) u32 {
 
 pub export fn sa_node_plugin_sqlite_backup_to_file(db_ptr: ?*anyopaque, path_ptr: ?[*]const u8, path_len: u64, pages_per_step: u64, out_pages: ?*u64) u32 {
     var backup_ptr: ?*anyopaque = null;
-    if (sa_node_plugin_sqlite_backup_init(db_ptr, path_ptr, path_len, &backup_ptr) != 0) return fail();
+    const init_rc = sa_node_plugin_sqlite_backup_init(db_ptr, path_ptr, path_len, &backup_ptr);
+    if (init_rc != 0) return init_rc;
     defer _ = sa_node_plugin_sqlite_backup_finish(backup_ptr);
     var done: u32 = 0;
     var remaining: u64 = 0;

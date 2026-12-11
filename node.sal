@@ -9985,14 +9985,14 @@
 [END_MACRO]
 
 [MACRO] NODE_SQLITE_STEP_JSON %out_ready, %out_ptr, %out_len, %out_status, %stmt
-    __sqlite_step_ready_slot = stack_alloc 8
+    __sqlite_step_ready_slot = stack_alloc 4
     __sqlite_step_ptr_slot = stack_alloc 8
     __sqlite_step_len_slot = stack_alloc 8
     __sqlite_step_status = call @sa_node_plugin_sqlite_step_json(%stmt, &__sqlite_step_ready_slot, &__sqlite_step_ptr_slot, &__sqlite_step_len_slot)
     !%out_status
     %out_status = add __sqlite_step_status, 0
     !__sqlite_step_status
-    __sqlite_step_ready = load __sqlite_step_ready_slot+0 as u64
+    __sqlite_step_ready = load __sqlite_step_ready_slot+0 as u32
     !%out_ready
     %out_ready = add __sqlite_step_ready, 0
     !__sqlite_step_ready
@@ -10080,7 +10080,7 @@
     !%out_status
     %out_status = add __sqlite_rowid_status, 0
     !__sqlite_rowid_status
-    __sqlite_rowid = load __sqlite_rowid_slot+0 as u64
+    __sqlite_rowid = load __sqlite_rowid_slot+0 as i64
     !%out_rowid
     %out_rowid = add __sqlite_rowid, 0
     !__sqlite_rowid
@@ -10099,14 +10099,14 @@
 [END_MACRO]
 
 [MACRO] NODE_SQLITE_BACKUP_STEP %out_done, %out_remaining, %out_pagecount, %out_status, %backup, %pages
-    __sqlite_backup_done_slot = stack_alloc 8
+    __sqlite_backup_done_slot = stack_alloc 4
     __sqlite_backup_remaining_slot = stack_alloc 8
     __sqlite_backup_pagecount_slot = stack_alloc 8
     __sqlite_backup_step_status = call @sa_node_plugin_sqlite_backup_step(%backup, %pages, &__sqlite_backup_done_slot, &__sqlite_backup_remaining_slot, &__sqlite_backup_pagecount_slot)
     !%out_status
     %out_status = add __sqlite_backup_step_status, 0
     !__sqlite_backup_step_status
-    __sqlite_backup_done = load __sqlite_backup_done_slot+0 as u64
+    __sqlite_backup_done = load __sqlite_backup_done_slot+0 as u32
     !%out_done
     %out_done = add __sqlite_backup_done, 0
     !__sqlite_backup_done

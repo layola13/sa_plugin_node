@@ -836,43 +836,43 @@
 @extern sa_node_plugin_ffi_call_strlen(library_ptr: ptr, symbol_ptr: ptr, symbol_len: u64, value_ptr: ptr, value_len: u64, &out_value: u64) -> u64
 @extern sa_node_plugin_ffi_call_string_i64(library_ptr: ptr, symbol_ptr: ptr, symbol_len: u64, value_ptr: ptr, value_len: u64, a0: u64, &out_value: u64) -> u64
 @extern sa_node_plugin_ffi_call_ptr_string(library_ptr: ptr, symbol_ptr: ptr, symbol_len: u64, value_ptr: ptr, value_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_status_json(&out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_version_json(&out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_open(path_ptr: ptr, path_len: u64, &out_db: ptr) -> u64
-@extern sa_node_plugin_sqlite_close(db_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_exec(db_ptr: ptr, sql_ptr: ptr, sql_len: u64) -> u64
-@extern sa_node_plugin_sqlite_query_json(db_ptr: ptr, sql_ptr: ptr, sql_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_prepare(db_ptr: ptr, sql_ptr: ptr, sql_len: u64, &out_stmt: ptr) -> u64
-@extern sa_node_plugin_sqlite_step_json(stmt_ptr: ptr, &out_ready: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_bind_int(stmt_ptr: ptr, index: u64, value: u64) -> u64
-@extern sa_node_plugin_sqlite_bind_double(stmt_ptr: ptr, index: u64, value: f64) -> u64
-@extern sa_node_plugin_sqlite_bind_text(stmt_ptr: ptr, index: u64, value_ptr: ptr, value_len: u64) -> u64
-@extern sa_node_plugin_sqlite_bind_blob(stmt_ptr: ptr, index: u64, value_ptr: ptr, value_len: u64) -> u64
-@extern sa_node_plugin_sqlite_bind_null(stmt_ptr: ptr, index: u64) -> u64
-@extern sa_node_plugin_sqlite_reset(stmt_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_clear_bindings(stmt_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_finalize(stmt_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_changes(db_ptr: ptr, &out_changes: u64) -> u64
-@extern sa_node_plugin_sqlite_last_insert_rowid(db_ptr: ptr, &out_rowid: u64) -> u64
-@extern sa_node_plugin_sqlite_backup_init(db_ptr: ptr, path_ptr: ptr, path_len: u64, &out_backup: ptr) -> u64
-@extern sa_node_plugin_sqlite_backup_step(backup_ptr: ptr, pages: u64, &out_done: u64, &out_remaining: u64, &out_pagecount: u64) -> u64
-@extern sa_node_plugin_sqlite_backup_remaining(backup_ptr: ptr, &out_remaining: u64, &out_pagecount: u64) -> u64
-@extern sa_node_plugin_sqlite_backup_finish(backup_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_backup_to_file(db_ptr: ptr, path_ptr: ptr, path_len: u64, pages_per_step: u64, &out_pages: u64) -> u64
-@extern sa_node_plugin_sqlite_session_create(db_ptr: ptr, db_name_ptr: ptr, db_name_len: u64, table_ptr: ptr, table_len: u64, &out_session: ptr) -> u64
-@extern sa_node_plugin_sqlite_session_changeset(session_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_session_patchset(session_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_session_isempty(session_ptr: ptr, &out_empty: u64) -> u64
-@extern sa_node_plugin_sqlite_session_memory_used(session_ptr: ptr, &out_bytes: u64) -> u64
-@extern sa_node_plugin_sqlite_session_close(session_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_apply_changeset(db_ptr: ptr, changeset_ptr: ptr, changeset_len: u64, &out_applied: u64) -> u64
-@extern sa_node_plugin_sqlite_tagstore_new(db_ptr: ptr, capacity: u64, &out_store: ptr) -> u64
-@extern sa_node_plugin_sqlite_tagstore_all(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_tagstore_get(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_tagstore_run(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_tagstore_snapshot_json(store_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u64
-@extern sa_node_plugin_sqlite_tagstore_clear(store_ptr: ptr) -> u64
-@extern sa_node_plugin_sqlite_tagstore_free(store_ptr: ptr) -> u64
+@extern sa_node_plugin_sqlite_status_json(&out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_version_json(&out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_open(path_ptr: ptr, path_len: u64, &out_db: ptr) -> u32
+@extern sa_node_plugin_sqlite_close(db_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_exec(db_ptr: ptr, sql_ptr: ptr, sql_len: u64) -> u32
+@extern sa_node_plugin_sqlite_query_json(db_ptr: ptr, sql_ptr: ptr, sql_len: u64, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_prepare(db_ptr: ptr, sql_ptr: ptr, sql_len: u64, &out_stmt: ptr) -> u32
+@extern sa_node_plugin_sqlite_step_json(stmt_ptr: ptr, &out_ready: u32, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_bind_int(stmt_ptr: ptr, index: u64, value: i64) -> u32
+@extern sa_node_plugin_sqlite_bind_double(stmt_ptr: ptr, index: u64, value: f64) -> u32
+@extern sa_node_plugin_sqlite_bind_text(stmt_ptr: ptr, index: u64, value_ptr: ptr, value_len: u64) -> u32
+@extern sa_node_plugin_sqlite_bind_blob(stmt_ptr: ptr, index: u64, value_ptr: ptr, value_len: u64) -> u32
+@extern sa_node_plugin_sqlite_bind_null(stmt_ptr: ptr, index: u64) -> u32
+@extern sa_node_plugin_sqlite_reset(stmt_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_clear_bindings(stmt_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_finalize(stmt_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_changes(db_ptr: ptr, &out_changes: u64) -> u32
+@extern sa_node_plugin_sqlite_last_insert_rowid(db_ptr: ptr, &out_rowid: i64) -> u32
+@extern sa_node_plugin_sqlite_backup_init(db_ptr: ptr, path_ptr: ptr, path_len: u64, &out_backup: ptr) -> u32
+@extern sa_node_plugin_sqlite_backup_step(backup_ptr: ptr, pages: u64, &out_done: u32, &out_remaining: u64, &out_pagecount: u64) -> u32
+@extern sa_node_plugin_sqlite_backup_remaining(backup_ptr: ptr, &out_remaining: u64, &out_pagecount: u64) -> u32
+@extern sa_node_plugin_sqlite_backup_finish(backup_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_backup_to_file(db_ptr: ptr, path_ptr: ptr, path_len: u64, pages_per_step: u64, &out_pages: u64) -> u32
+@extern sa_node_plugin_sqlite_session_create(db_ptr: ptr, db_name_ptr: ptr, db_name_len: u64, table_ptr: ptr, table_len: u64, &out_session: ptr) -> u32
+@extern sa_node_plugin_sqlite_session_changeset(session_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_session_patchset(session_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_session_isempty(session_ptr: ptr, &out_empty: u64) -> u32
+@extern sa_node_plugin_sqlite_session_memory_used(session_ptr: ptr, &out_bytes: u64) -> u32
+@extern sa_node_plugin_sqlite_session_close(session_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_apply_changeset(db_ptr: ptr, changeset_ptr: ptr, changeset_len: u64, &out_applied: u64) -> u32
+@extern sa_node_plugin_sqlite_tagstore_new(db_ptr: ptr, capacity: u64, &out_store: ptr) -> u32
+@extern sa_node_plugin_sqlite_tagstore_all(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_tagstore_get(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_tagstore_run(store_ptr: ptr, sql_ptr: ptr, sql_len: u64, params_ptr: ptr, params_len: u64, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_tagstore_snapshot_json(store_ptr: ptr, &out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_sqlite_tagstore_clear(store_ptr: ptr) -> u32
+@extern sa_node_plugin_sqlite_tagstore_free(store_ptr: ptr) -> u32
 @extern sa_node_plugin_tty_status_json(&out_ptr: ptr, &out_len: u64) -> u64
 @extern sa_node_plugin_diagnostics_channel_status_json(&out_ptr: ptr, &out_len: u64) -> u64
 @extern sa_node_plugin_diagnostics_channel_exports_json(&out_ptr: ptr, &out_len: u64) -> u64

@@ -9702,6 +9702,10 @@ pub export fn sa_node_plugin_sqlite_version_json(out_ptr: ?*?[*]const u8, out_le
 // consult the same policyAllows fs decision: deny returns fail()
 // before any file is created. :memory: and empty paths touch no
 // file and are allowed; URI mode=ro is a read, anything else write.
+// SA_STD_ERR_PERMISSION_DENIED: policy deny is distinguishable from
+// generic plugin failure (AbiStatus.failed = 2), matching sa_std.h.
+const SQLITE_GATE_DENIED: u32 = 10;
+
 fn sqlitePathGateAllows(raw: []const u8) bool {
     var path = raw;
     var write = true;
@@ -9724,12 +9728,27 @@ fn sqlitePathGateAllows(raw: []const u8) bool {
     return policy_bootstrap.policyAllows(.{ .fs = .{ .path = path, .write = write } });
 }
 
+threadlocal var sqlite_gate_denied: bool = false;
+
 fn sqliteAuthorizer(_: ?*anyopaque, action: c_int, arg3: ?[*:0]const u8, _: ?[*:0]const u8, _: ?[*:0]const u8, _: ?[*:0]const u8) callconv(.c) c_int {
     if (action == SQLITE_ATTACH) {
         const filename = if (arg3) |p| std.mem.span(p) else "";
-        if (!sqlitePathGateAllows(filename)) return SQLITE_DENY;
+        if (!sqlitePathGateAllows(filename)) {
+            sqlite_gate_denied = true;
+            return SQLITE_DENY;
+        }
     }
     return SQLITE_OK;
+}
+
+// Map a failed sqlite call to SQLITE_GATE_DENIED when the authorizer
+// denied an ATTACH during it, generic fail() otherwise.
+fn sqliteFailStatus() u32 {
+    if (sqlite_gate_denied) {
+        sqlite_gate_denied = false;
+        return SQLITE_GATE_DENIED;
+    }
+    return fail();
 }
 
 fn sqliteInstallAuthorizer(api: *SqliteApi, db: ?*Sqlite3) bool {
@@ -9740,7 +9759,7 @@ fn sqliteInstallAuthorizer(api: *SqliteApi, db: ?*Sqlite3) bool {
 pub export fn sa_node_plugin_sqlite_open(path_ptr: ?[*]const u8, path_len: u64, out_db: ?*?*anyopaque) u32 {
     const api = loadSqliteApi() orelse return fail();
     const path = path_ptr.?[0..path_len];
-    if (!sqlitePathGateAllows(path)) return fail();
+    if (!sqlitePathGateAllows(path)) return SQLITE_GATE_DENIED;
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path, 0) catch return fail();
     defer std.heap.page_allocator.free(path_z);
     var db: ?*Sqlite3 = null;
@@ -9770,7 +9789,7 @@ pub export fn sa_node_plugin_sqlite_exec(db_ptr: ?*anyopaque, sql_ptr: ?[*]const
     const handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
     defer std.heap.page_allocator.free(sql_z);
-    return if (api.exec(handle.db, sql_z.ptr, null, null, null) == SQLITE_OK) 0 else fail();
+    return if (api.exec(handle.db, sql_z.ptr, null, null, null) == SQLITE_OK) 0 else sqliteFailStatus();
 }
 
 fn sqliteAppendRow(api: *SqliteApi, stmt: ?*Sqlite3Stmt, out: *std.array_list.Managed(u8)) !void {
@@ -9815,7 +9834,7 @@ pub export fn sa_node_plugin_sqlite_query_json(db_ptr: ?*anyopaque, sql_ptr: ?[*
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
     defer std.heap.page_allocator.free(sql_z);
     var stmt: ?*Sqlite3Stmt = null;
-    if (api.prepare_v2(handle.db, sql_z.ptr, -1, &stmt, null) != SQLITE_OK) return fail();
+    if (api.prepare_v2(handle.db, sql_z.ptr, -1, &stmt, null) != SQLITE_OK) return sqliteFailStatus();
     defer _ = api.finalize(stmt);
     var out = std.array_list.Managed(u8).init(std.heap.page_allocator);
     defer out.deinit();
@@ -9839,7 +9858,7 @@ pub export fn sa_node_plugin_sqlite_prepare(db_ptr: ?*anyopaque, sql_ptr: ?[*]co
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
     defer std.heap.page_allocator.free(sql_z);
     var stmt: ?*Sqlite3Stmt = null;
-    if (api.prepare_v2(db_handle.db, sql_z.ptr, -1, &stmt, null) != SQLITE_OK) return fail();
+    if (api.prepare_v2(db_handle.db, sql_z.ptr, -1, &stmt, null) != SQLITE_OK) return sqliteFailStatus();
     const handle = std.heap.page_allocator.create(SqliteStmtHandle) catch return fail();
     handle.* = .{ .db = db_handle.db, .stmt = stmt };
     out_stmt.?.* = @ptrCast(handle);
@@ -9952,7 +9971,7 @@ fn sqlitePagesArg(pages: u64) c_int {
 pub export fn sa_node_plugin_sqlite_backup_init(db_ptr: ?*anyopaque, path_ptr: ?[*]const u8, path_len: u64, out_backup: ?*?*anyopaque) u32 {
     const api = loadSqliteApi() orelse return fail();
     const source: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
-    if (!sqlitePathGateAllows(path_ptr.?[0..path_len])) return fail();
+    if (!sqlitePathGateAllows(path_ptr.?[0..path_len])) return SQLITE_GATE_DENIED;
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path_ptr.?[0..path_len], 0) catch return fail();
     defer std.heap.page_allocator.free(path_z);
     var dest: ?*Sqlite3 = null;

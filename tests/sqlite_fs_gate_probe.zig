@@ -3,7 +3,7 @@
 // Build: zig build-exe tests/sqlite_fs_gate_probe.zig -lc
 // Run once per policy mode in a scratch directory, with the built
 // plugin library path as argv[1]:
-//   ./probe <libnode.so>                                  (missing: all deny)
+//   ./probe <libnode.so>                                  (missing: all deny rc=10)
 //   SA_POLICY_JSON='{"permissions":{"fs":{"read":["main.db","uri.db"],"write":["main.db","uri.db","attached.db"]}}}' ./probe <libnode.so>
 //   SA_POLICY_ALLOW_ALL=1 ./probe <libnode.so>            (trusted: all allow)
 // :memory: must open in every mode. Denied routes must create no file.

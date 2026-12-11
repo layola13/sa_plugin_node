@@ -9361,7 +9361,22 @@ pub export fn sa_node_plugin_ffi_call_ptr_string(library_ptr: ?*anyopaque, symbo
 }
 
 pub export fn sa_node_plugin_sqlite_status_json(out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        if (out_ptr == null or out_len == null) return fail();
+        return writeStatusJson(out_ptr, out_len, "sqlite", false, "held-native reader only; explicit attested snapshot, no path open, SQLite, writes, backup or session");
+    }
     return writeStatusJson(out_ptr, out_len, "sqlite", true, "SQLite open/exec/query/prepare/bind/step/reset/finalize/backup, session/changeset, and SQLTagStore-style cache helpers are exposed through libsqlite3");
+}
+
+const held_db = @import("held_db_read.zig");
+
+/// The owner must already be open and approved; never an alternative path-open API.
+pub export fn sa_node_plugin_db_attach_held_reader(owner: ?*anyopaque, out_db: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) return held_db.attach(owner, out_db);
+    if (out_db) |o| o.* = null;
+    return fail();
 }
 
 // --- SQLite native subset backed by libsqlite3 ---
@@ -9679,6 +9694,11 @@ const SqliteTagStoreHandle = struct {
 };
 
 pub export fn sa_node_plugin_sqlite_version_json(out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const version = std.mem.span(api.libversion());
     var json = std.array_list.Managed(u8).init(std.heap.page_allocator);
@@ -9690,6 +9710,10 @@ pub export fn sa_node_plugin_sqlite_version_json(out_ptr: ?*?[*]const u8, out_le
 }
 
 pub export fn sa_node_plugin_sqlite_open(path_ptr: ?[*]const u8, path_len: u64, out_db: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_db) |o| o.* = null;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const path = path_ptr.?[0..path_len];
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path, 0) catch return fail();
@@ -9703,6 +9727,9 @@ pub export fn sa_node_plugin_sqlite_open(path_ptr: ?[*]const u8, path_len: u64, 
 }
 
 pub export fn sa_node_plugin_sqlite_close(db_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.close(db_ptr);
+    }
     if (db_ptr) |ptr| {
         const api = loadSqliteApi() orelse return fail();
         const handle: *SqliteDbHandle = @ptrCast(@alignCast(ptr));
@@ -9713,6 +9740,9 @@ pub export fn sa_node_plugin_sqlite_close(db_ptr: ?*anyopaque) u32 {
 }
 
 pub export fn sa_node_plugin_sqlite_exec(db_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
@@ -9757,6 +9787,11 @@ fn sqliteAppendRow(api: *SqliteApi, stmt: ?*Sqlite3Stmt, out: *std.array_list.Ma
 }
 
 pub export fn sa_node_plugin_sqlite_query_json(db_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
@@ -9781,6 +9816,9 @@ pub export fn sa_node_plugin_sqlite_query_json(db_ptr: ?*anyopaque, sql_ptr: ?[*
 }
 
 pub export fn sa_node_plugin_sqlite_prepare(db_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64, out_stmt: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.prepare(db_ptr, sql_ptr, sql_len, out_stmt);
+    }
     const api = loadSqliteApi() orelse return fail();
     const db_handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const sql_z = std.heap.page_allocator.dupeSentinel(u8, sql_ptr.?[0..sql_len], 0) catch return fail();
@@ -9794,6 +9832,9 @@ pub export fn sa_node_plugin_sqlite_prepare(db_ptr: ?*anyopaque, sql_ptr: ?[*]co
 }
 
 pub export fn sa_node_plugin_sqlite_step_json(stmt_ptr: ?*anyopaque, out_ready: ?*u32, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.step(stmt_ptr, out_ready, out_ptr, out_len);
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     const rc = api.step(handle.stmt);
@@ -9817,6 +9858,9 @@ fn sqliteBindIndex(index: u64) ?c_int {
 }
 
 pub export fn sa_node_plugin_sqlite_bind_int(stmt_ptr: ?*anyopaque, index: u64, value: i64) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.change(stmt_ptr, .integer, index, value);
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     const idx = sqliteBindIndex(index) orelse return fail();
@@ -9824,6 +9868,9 @@ pub export fn sa_node_plugin_sqlite_bind_int(stmt_ptr: ?*anyopaque, index: u64, 
 }
 
 pub export fn sa_node_plugin_sqlite_bind_double(stmt_ptr: ?*anyopaque, index: u64, value: f64) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     const idx = sqliteBindIndex(index) orelse return fail();
@@ -9831,6 +9878,9 @@ pub export fn sa_node_plugin_sqlite_bind_double(stmt_ptr: ?*anyopaque, index: u6
 }
 
 pub export fn sa_node_plugin_sqlite_bind_text(stmt_ptr: ?*anyopaque, index: u64, value_ptr: ?[*]const u8, value_len: u64) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     if (value_len > std.math.maxInt(c_int)) return fail();
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
@@ -9840,6 +9890,9 @@ pub export fn sa_node_plugin_sqlite_bind_text(stmt_ptr: ?*anyopaque, index: u64,
 }
 
 pub export fn sa_node_plugin_sqlite_bind_blob(stmt_ptr: ?*anyopaque, index: u64, value_ptr: ?[*]const u8, value_len: u64) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     if (value_len > std.math.maxInt(c_int)) return fail();
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
@@ -9849,6 +9902,9 @@ pub export fn sa_node_plugin_sqlite_bind_blob(stmt_ptr: ?*anyopaque, index: u64,
 }
 
 pub export fn sa_node_plugin_sqlite_bind_null(stmt_ptr: ?*anyopaque, index: u64) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.change(stmt_ptr, .sql_null, index, 0);
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     const idx = sqliteBindIndex(index) orelse return fail();
@@ -9856,18 +9912,27 @@ pub export fn sa_node_plugin_sqlite_bind_null(stmt_ptr: ?*anyopaque, index: u64)
 }
 
 pub export fn sa_node_plugin_sqlite_reset(stmt_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.change(stmt_ptr, .reset, 0, 0);
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     return if (api.reset(handle.stmt) == SQLITE_OK) 0 else fail();
 }
 
 pub export fn sa_node_plugin_sqlite_clear_bindings(stmt_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.change(stmt_ptr, .clear, 0, 0);
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteStmtHandle = @ptrCast(@alignCast(stmt_ptr orelse return fail()));
     return if (api.clear_bindings(handle.stmt) == SQLITE_OK) 0 else fail();
 }
 
 pub export fn sa_node_plugin_sqlite_finalize(stmt_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return held_db.change(stmt_ptr, .final, 0, 0);
+    }
     if (stmt_ptr) |ptr| {
         const api = loadSqliteApi() orelse return fail();
         const handle: *SqliteStmtHandle = @ptrCast(@alignCast(ptr));
@@ -9878,6 +9943,10 @@ pub export fn sa_node_plugin_sqlite_finalize(stmt_ptr: ?*anyopaque) u32 {
 }
 
 pub export fn sa_node_plugin_sqlite_changes(db_ptr: ?*anyopaque, out_changes: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_changes) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     out_changes.?.* = @intCast(api.changes(handle.db));
@@ -9885,6 +9954,10 @@ pub export fn sa_node_plugin_sqlite_changes(db_ptr: ?*anyopaque, out_changes: ?*
 }
 
 pub export fn sa_node_plugin_sqlite_last_insert_rowid(db_ptr: ?*anyopaque, out_rowid: ?*i64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_rowid) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     out_rowid.?.* = api.last_insert_rowid(handle.db);
@@ -9897,6 +9970,10 @@ fn sqlitePagesArg(pages: u64) c_int {
 }
 
 pub export fn sa_node_plugin_sqlite_backup_init(db_ptr: ?*anyopaque, path_ptr: ?[*]const u8, path_len: u64, out_backup: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_backup) |o| o.* = null;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const source: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path_ptr.?[0..path_len], 0) catch return fail();
@@ -9912,6 +9989,12 @@ pub export fn sa_node_plugin_sqlite_backup_init(db_ptr: ?*anyopaque, path_ptr: ?
 }
 
 pub export fn sa_node_plugin_sqlite_backup_step(backup_ptr: ?*anyopaque, pages: u64, out_done: ?*u32, out_remaining: ?*u64, out_pagecount: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_done) |o| o.* = 0;
+        if (out_remaining) |o| o.* = 0;
+        if (out_pagecount) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteBackupHandle = @ptrCast(@alignCast(backup_ptr orelse return fail()));
     if (handle.finished) return fail();
@@ -9930,6 +10013,11 @@ pub export fn sa_node_plugin_sqlite_backup_step(backup_ptr: ?*anyopaque, pages: 
 }
 
 pub export fn sa_node_plugin_sqlite_backup_remaining(backup_ptr: ?*anyopaque, out_remaining: ?*u64, out_pagecount: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_remaining) |o| o.* = 0;
+        if (out_pagecount) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const handle: *SqliteBackupHandle = @ptrCast(@alignCast(backup_ptr orelse return fail()));
     if (handle.finished) return fail();
@@ -9939,6 +10027,9 @@ pub export fn sa_node_plugin_sqlite_backup_remaining(backup_ptr: ?*anyopaque, ou
 }
 
 pub export fn sa_node_plugin_sqlite_backup_finish(backup_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     if (backup_ptr) |ptr| {
         const api = loadSqliteApi() orelse return fail();
         const handle: *SqliteBackupHandle = @ptrCast(@alignCast(ptr));
@@ -9953,6 +10044,10 @@ pub export fn sa_node_plugin_sqlite_backup_finish(backup_ptr: ?*anyopaque) u32 {
 }
 
 pub export fn sa_node_plugin_sqlite_backup_to_file(db_ptr: ?*anyopaque, path_ptr: ?[*]const u8, path_len: u64, pages_per_step: u64, out_pages: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_pages) |o| o.* = 0;
+        return fail();
+    }
     var backup_ptr: ?*anyopaque = null;
     if (sa_node_plugin_sqlite_backup_init(db_ptr, path_ptr, path_len, &backup_ptr) != 0) return fail();
     defer _ = sa_node_plugin_sqlite_backup_finish(backup_ptr);
@@ -9967,6 +10062,10 @@ pub export fn sa_node_plugin_sqlite_backup_to_file(db_ptr: ?*anyopaque, path_ptr
 }
 
 pub export fn sa_node_plugin_sqlite_session_create(db_ptr: ?*anyopaque, db_name_ptr: ?[*]const u8, db_name_len: u64, table_ptr: ?[*]const u8, table_len: u64, out_session: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_session) |o| o.* = null;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const db_handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const db_name = if (db_name_ptr) |ptr| ptr[0..db_name_len] else "main";
@@ -10017,14 +10116,28 @@ fn sqliteWriteSessionBytes(session_ptr: ?*anyopaque, patchset: bool, out_ptr: ?*
 }
 
 pub export fn sa_node_plugin_sqlite_session_changeset(session_ptr: ?*anyopaque, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     return sqliteWriteSessionBytes(session_ptr, false, out_ptr, out_len);
 }
 
 pub export fn sa_node_plugin_sqlite_session_patchset(session_ptr: ?*anyopaque, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     return sqliteWriteSessionBytes(session_ptr, true, out_ptr, out_len);
 }
 
 pub export fn sa_node_plugin_sqlite_session_isempty(session_ptr: ?*anyopaque, out_empty: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_empty) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const session = sqliteSessionHandle(session_ptr) orelse return fail();
     out_empty.?.* = if (api.session_isempty(session.session) != 0) 1 else 0;
@@ -10032,6 +10145,10 @@ pub export fn sa_node_plugin_sqlite_session_isempty(session_ptr: ?*anyopaque, ou
 }
 
 pub export fn sa_node_plugin_sqlite_session_memory_used(session_ptr: ?*anyopaque, out_bytes: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_bytes) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const session = sqliteSessionHandle(session_ptr) orelse return fail();
     const bytes = api.session_memory_used(session.session);
@@ -10041,6 +10158,9 @@ pub export fn sa_node_plugin_sqlite_session_memory_used(session_ptr: ?*anyopaque
 }
 
 pub export fn sa_node_plugin_sqlite_session_close(session_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     if (session_ptr) |ptr| {
         const api = loadSqliteApi() orelse return fail();
         const handle: *SqliteSessionHandle = @ptrCast(@alignCast(ptr));
@@ -10058,6 +10178,10 @@ fn sqliteChangesetAbortConflict(_: ?*anyopaque, _: c_int, _: ?*Sqlite3ChangesetI
 }
 
 pub export fn sa_node_plugin_sqlite_apply_changeset(db_ptr: ?*anyopaque, changeset_ptr: ?[*]const u8, changeset_len: u64, out_applied: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_applied) |o| o.* = 0;
+        return fail();
+    }
     if (changeset_len > std.math.maxInt(c_int)) return fail();
     const api = loadSqliteApi() orelse return fail();
     const db_handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
@@ -10168,6 +10292,10 @@ fn sqliteTagStoreQuery(store: *SqliteTagStoreHandle, sql: []const u8, params_jso
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_new(db_ptr: ?*anyopaque, capacity: u64, out_store: ?*?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_store) |o| o.* = null;
+        return fail();
+    }
     const db_handle: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
     const allocator = std.heap.page_allocator;
     const store = allocator.create(SqliteTagStoreHandle) catch return fail();
@@ -10178,18 +10306,33 @@ pub export fn sa_node_plugin_sqlite_tagstore_new(db_ptr: ?*anyopaque, capacity: 
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_all(store_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64, params_ptr: ?[*]const u8, params_len: u64, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const store = sqliteTagStoreHandle(store_ptr) orelse return fail();
     const params = if (params_ptr) |ptr| ptr[0..params_len] else "[]";
     return sqliteTagStoreQuery(store, sql_ptr.?[0..sql_len], params, false, out_ptr, out_len);
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_get(store_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64, params_ptr: ?[*]const u8, params_len: u64, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const store = sqliteTagStoreHandle(store_ptr) orelse return fail();
     const params = if (params_ptr) |ptr| ptr[0..params_len] else "[]";
     return sqliteTagStoreQuery(store, sql_ptr.?[0..sql_len], params, true, out_ptr, out_len);
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_run(store_ptr: ?*anyopaque, sql_ptr: ?[*]const u8, sql_len: u64, params_ptr: ?[*]const u8, params_len: u64, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const store = sqliteTagStoreHandle(store_ptr) orelse return fail();
     const params = if (params_ptr) |ptr| ptr[0..params_len] else "[]";
@@ -10204,6 +10347,11 @@ pub export fn sa_node_plugin_sqlite_tagstore_run(store_ptr: ?*anyopaque, sql_ptr
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_snapshot_json(store_ptr: ?*anyopaque, out_ptr: ?*?[*]const u8, out_len: ?*u64) u32 {
+    if (comptime build_options.held_native_db) {
+        if (out_ptr) |o| o.* = null;
+        if (out_len) |o| o.* = 0;
+        return fail();
+    }
     const store = sqliteTagStoreHandle(store_ptr) orelse return fail();
     var out = std.array_list.Managed(u8).init(store.allocator);
     defer out.deinit();
@@ -10217,6 +10365,9 @@ pub export fn sa_node_plugin_sqlite_tagstore_snapshot_json(store_ptr: ?*anyopaqu
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_clear(store_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     const api = loadSqliteApi() orelse return fail();
     const store = sqliteTagStoreHandle(store_ptr) orelse return fail();
     for (store.entries.items) |*entry| entry.deinit(api, store.allocator);
@@ -10225,6 +10376,9 @@ pub export fn sa_node_plugin_sqlite_tagstore_clear(store_ptr: ?*anyopaque) u32 {
 }
 
 pub export fn sa_node_plugin_sqlite_tagstore_free(store_ptr: ?*anyopaque) u32 {
+    if (comptime build_options.held_native_db) {
+        return fail();
+    }
     if (sqliteTagStoreHandle(store_ptr)) |store| {
         const api = loadSqliteApi() orelse return fail();
         store.deinit(api);

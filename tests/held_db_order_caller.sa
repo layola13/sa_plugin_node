@@ -1,0 +1,43 @@
+@import "../node.sal"
+@extern owned_db_order_snapshot() -> ptr
+@extern held_order_query() -> ptr
+@extern check_held_order_output(owner: ptr, ready: u64, json_ptr: ptr, size: u64, attach_rc: u64, prepare_rc: u64, bind_rc: u64, step_rc: u64, busy_rc: u64, finalize_rc: u64, close_rc: u64) -> i32
+@main() -> i32:
+L_ENTRY:
+    owner = call @owned_db_order_snapshot()
+    q = call @held_order_query()
+    conn = add 0, 0
+    attached = add 0, 0
+    EXPAND NODE_DB_ATTACH_HELD_READER conn, attached, owner
+    stmt = add 0, 0
+    prepared = add 0, 0
+    EXPAND NODE_SQLITE_PREPARE stmt, prepared, conn, q, 47
+    bound = add 0, 0
+    EXPAND NODE_SQLITE_BIND_INT bound, stmt, 1, -125
+    wait = add 0, 0
+    EXPAND NODE_SQLITE_CLOSE wait, conn
+    ready = add 0, 0
+    buf = add 0, 0
+    len = add 0, 0
+    rc = add 0, 0
+    EXPAND NODE_SQLITE_STEP_JSON ready, buf, len, rc, stmt
+    final = add 0, 0
+    EXPAND NODE_SQLITE_FINALIZE final, stmt
+    closed = add 0, 0
+    EXPAND NODE_SQLITE_CLOSE closed, conn
+    answer = call @check_held_order_output(owner, ready, buf, len, attached, prepared, bound, rc, wait, final, closed)
+    !owner
+    !q
+    !conn
+    !attached
+    !stmt
+    !prepared
+    !bound
+    !wait
+    !ready
+    !buf
+    !len
+    !rc
+    !final
+    !closed
+    return answer

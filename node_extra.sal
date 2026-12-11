@@ -9785,6 +9785,13 @@
     !__sqlite_version_len
 [END_MACRO]
 
+// Native-only, explicit existing immutable read owner. No path or ambient policy.
+[MACRO] NODE_DB_ATTACH_HELD_READER %out_db, %out_status, %owner
+    __node_held_out = stack_alloc 8
+    %out_status = call @sa_node_plugin_db_attach_held_reader(%owner, &__node_held_out)
+    %out_db = load __node_held_out+0 as ptr
+[END_MACRO]
+
 [MACRO] NODE_SQLITE_OPEN %out_db, %out_status, %path, %path_len
     __sqlite_open_db_slot = stack_alloc 8
     __sqlite_open_status = call @sa_node_plugin_sqlite_open(%path, %path_len, &__sqlite_open_db_slot)

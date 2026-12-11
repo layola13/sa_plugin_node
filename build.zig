@@ -10,7 +10,13 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const sci_root = b.option([]const u8, "sci-root", "Path to the sci checkout") orelse "../sci";
+    const Provider = enum { sqlite, @"held-native" };
+    const db_provider = b.option(Provider, "db-provider", "sqlite (default), or opt-in held-native reader") orelse .sqlite;
+    const held_db_dir = b.option([]const u8, "held-db-lib-dir", "Trusted build SDK directory containing the compatible libdb.so");
+    if (db_provider == .@"held-native" and (target.result.os.tag != .linux or target.result.cpu.arch != .x86_64 or held_db_dir == null))
+        @panic("held-native requires Linux x86-64 and -Dheld-db-lib-dir containing the trusted native DB product");
     const build_options = b.addOptions();
+    build_options.addOption(bool, "held_native_db", db_provider == .@"held-native");
     build_options.addOption([]const u8, "plugin_root", pathFromRoot(b, "."));
 
     const plugin_api = b.createModule(.{
@@ -84,6 +90,12 @@ pub fn build(b: *std.Build) void {
         .root_module = root_module,
         .linkage = .dynamic,
     });
+    if (db_provider == .@"held-native") {
+        // Link-time SDK directory is not an installed authority or loader policy.
+        lib.each_lib_rpath = false;
+        root_module.addLibraryPath(.{ .cwd_relative = held_db_dir.? });
+        root_module.linkSystemLibrary("db", .{});
+    }
     root_module.linkSystemLibrary("resolv", .{});
     root_module.linkSystemLibrary("dl", .{});
 

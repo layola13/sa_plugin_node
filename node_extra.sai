@@ -838,6 +838,7 @@
 @extern sa_node_plugin_ffi_call_ptr_string(library_ptr: ptr, symbol_ptr: ptr, symbol_len: u64, value_ptr: ptr, value_len: u64, &out_ptr: ptr, &out_len: u64) -> u64
 @extern sa_node_plugin_sqlite_status_json(&out_ptr: ptr, &out_len: u64) -> u32
 @extern sa_node_plugin_sqlite_version_json(&out_ptr: ptr, &out_len: u64) -> u32
+@extern sa_node_plugin_db_attach_held_reader(owner: ptr, &out_db: ptr) -> u32
 @extern sa_node_plugin_sqlite_open(path_ptr: ptr, path_len: u64, &out_db: ptr) -> u32
 @extern sa_node_plugin_sqlite_close(db_ptr: ptr) -> u32
 @extern sa_node_plugin_sqlite_exec(db_ptr: ptr, sql_ptr: ptr, sql_len: u64) -> u32

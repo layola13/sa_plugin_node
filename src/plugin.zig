@@ -1079,6 +1079,7 @@ pub const sa_node_plugin_ffi_call_i64_2 = _node_extra.sa_node_plugin_ffi_call_i6
 pub const sa_node_plugin_ffi_call_strlen = _node_extra.sa_node_plugin_ffi_call_strlen;
 pub const sa_node_plugin_ffi_call_string_i64 = _node_extra.sa_node_plugin_ffi_call_string_i64;
 pub const sa_node_plugin_ffi_call_ptr_string = _node_extra.sa_node_plugin_ffi_call_ptr_string;
+pub const sa_node_plugin_db_attach_held_reader = _node_extra.sa_node_plugin_db_attach_held_reader;
 pub const sa_node_plugin_sqlite_status_json = _node_extra.sa_node_plugin_sqlite_status_json;
 pub const sa_node_plugin_sqlite_version_json = _node_extra.sa_node_plugin_sqlite_version_json;
 pub const sa_node_plugin_sqlite_open = _node_extra.sa_node_plugin_sqlite_open;

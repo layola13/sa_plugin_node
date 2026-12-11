@@ -5,6 +5,7 @@ const plugin_api = @import("plugin_api");
 const base = @import("node_saasm_api.zig");
 const ext = @import("node_saasm_api_ext.zig");
 const sio = @import("sio");
+const policy_bootstrap = @import("policy_bootstrap");
 const linux = std.os.linux;
 const posix = std.posix;
 
@@ -9410,6 +9411,7 @@ const Sqlite3SessionDeleteFn = *const fn (?*Sqlite3Session) callconv(.c) void;
 const Sqlite3SessionIsEmptyFn = *const fn (?*Sqlite3Session) callconv(.c) c_int;
 const Sqlite3SessionMemoryUsedFn = *const fn (?*Sqlite3Session) callconv(.c) i64;
 const Sqlite3ChangesetConflictFn = *const fn (?*anyopaque, c_int, ?*Sqlite3ChangesetIter) callconv(.c) c_int;
+const Sqlite3SetAuthorizerFn = *const fn (?*Sqlite3, ?*const fn (?*anyopaque, c_int, ?[*:0]const u8, ?[*:0]const u8, ?[*:0]const u8, ?[*:0]const u8) callconv(.c) c_int, ?*anyopaque) callconv(.c) c_int;
 const Sqlite3ChangesetApplyFn = *const fn (?*Sqlite3, c_int, ?*anyopaque, ?*const fn (?*anyopaque, [*:0]const u8) callconv(.c) c_int, ?Sqlite3ChangesetConflictFn, ?*anyopaque) callconv(.c) c_int;
 
 const SQLITE_OK = 0;
@@ -9424,6 +9426,8 @@ const SQLITE_FLOAT = 2;
 const SQLITE_TEXT = 3;
 const SQLITE_BLOB = 4;
 const SQLITE_CHANGESET_ABORT = 2;
+const SQLITE_DENY = 1;
+const SQLITE_ATTACH = 24;
 const SQLITE_TRANSIENT: ?*const fn (?*anyopaque) callconv(.c) void = @ptrFromInt(std.math.maxInt(usize));
 
 const SqliteApi = struct {
@@ -9467,6 +9471,7 @@ const SqliteApi = struct {
     session_isempty: Sqlite3SessionIsEmptyFn,
     session_memory_used: Sqlite3SessionMemoryUsedFn,
     changeset_apply: Sqlite3ChangesetApplyFn,
+    set_authorizer: ?Sqlite3SetAuthorizerFn,
 };
 
 var sqlite_api: ?SqliteApi = null;
@@ -9635,7 +9640,8 @@ fn loadSqliteApi() ?*SqliteApi {
             lib.close();
             continue;
         };
-        sqlite_api = .{ .lib = lib, .open_v2 = open_v2, .close = close, .exec = exec, .errmsg = errmsg, .prepare_v2 = prepare_v2, .step = step, .finalize = finalize, .column_count = column_count, .column_name = column_name, .column_type = column_type, .column_text = column_text, .column_blob = column_blob, .column_bytes = column_bytes, .column_int64 = column_int64, .column_double = column_double, .changes = changes, .last_insert_rowid = last_insert_rowid, .libversion = libversion, .bind_int64 = bind_int64, .bind_double = bind_double, .bind_text = bind_text, .bind_blob = bind_blob, .bind_null = bind_null, .reset = reset, .clear_bindings = clear_bindings, .backup_init = backup_init, .backup_step = backup_step, .backup_finish = backup_finish, .backup_remaining = backup_remaining, .backup_pagecount = backup_pagecount, .free = sqlite_free, .session_create = session_create, .session_attach = session_attach, .session_changeset = session_changeset, .session_patchset = session_patchset, .session_delete = session_delete, .session_isempty = session_isempty, .session_memory_used = session_memory_used, .changeset_apply = changeset_apply };
+        const set_authorizer = lib.lookup(Sqlite3SetAuthorizerFn, "sqlite3_set_authorizer");
+        sqlite_api = .{ .lib = lib, .open_v2 = open_v2, .close = close, .exec = exec, .errmsg = errmsg, .prepare_v2 = prepare_v2, .step = step, .finalize = finalize, .column_count = column_count, .column_name = column_name, .column_type = column_type, .column_text = column_text, .column_blob = column_blob, .column_bytes = column_bytes, .column_int64 = column_int64, .column_double = column_double, .changes = changes, .last_insert_rowid = last_insert_rowid, .libversion = libversion, .bind_int64 = bind_int64, .bind_double = bind_double, .bind_text = bind_text, .bind_blob = bind_blob, .bind_null = bind_null, .reset = reset, .clear_bindings = clear_bindings, .backup_init = backup_init, .backup_step = backup_step, .backup_finish = backup_finish, .backup_remaining = backup_remaining, .backup_pagecount = backup_pagecount, .free = sqlite_free, .session_create = session_create, .session_attach = session_attach, .session_changeset = session_changeset, .session_patchset = session_patchset, .session_delete = session_delete, .session_isempty = session_isempty, .session_memory_used = session_memory_used, .changeset_apply = changeset_apply, .set_authorizer = set_authorizer };
         return &sqlite_api.?;
     }
     return null;
@@ -9689,13 +9695,60 @@ pub export fn sa_node_plugin_sqlite_version_json(out_ptr: ?*?[*]const u8, out_le
     return writeOwnedBytes(out_ptr, out_len, json.items);
 }
 
+
+// Host-authority fs gate for sqlite file access. Opening a database
+// (plain path or file: URI), ATTACH via SQL, and backup-to-file all
+// touch the filesystem outside the sa_std fs entry points, so they
+// consult the same policyAllows fs decision: deny returns fail()
+// before any file is created. :memory: and empty paths touch no
+// file and are allowed; URI mode=ro is a read, anything else write.
+fn sqlitePathGateAllows(raw: []const u8) bool {
+    var path = raw;
+    var write = true;
+    if (std.mem.startsWith(u8, path, "file:")) {
+        path = path[5..];
+        if (std.mem.indexOfScalar(u8, path, '?')) |q| {
+            const params = path[q + 1 ..];
+            path = path[0..q];
+            if (std.mem.indexOf(u8, params, "mode=memory") != null) return true;
+            if (std.mem.indexOf(u8, params, "mode=ro") != null) write = false;
+        }
+        // file:///abs and file://host/abs forms: drop authority.
+        if (std.mem.startsWith(u8, path, "//")) {
+            const rest = path[2..];
+            if (std.mem.indexOfScalar(u8, rest, '/')) |s| path = rest[s..];
+        }
+    }
+    if (path.len == 0 or std.mem.eql(u8, path, ":memory:")) return true;
+    policy_bootstrap.policyBootstrap();
+    return policy_bootstrap.policyAllows(.{ .fs = .{ .path = path, .write = write } });
+}
+
+fn sqliteAuthorizer(_: ?*anyopaque, action: c_int, arg3: ?[*:0]const u8, _: ?[*:0]const u8, _: ?[*:0]const u8, _: ?[*:0]const u8) callconv(.c) c_int {
+    if (action == SQLITE_ATTACH) {
+        const filename = if (arg3) |p| std.mem.span(p) else "";
+        if (!sqlitePathGateAllows(filename)) return SQLITE_DENY;
+    }
+    return SQLITE_OK;
+}
+
+fn sqliteInstallAuthorizer(api: *SqliteApi, db: ?*Sqlite3) bool {
+    const set_authorizer = api.set_authorizer orelse return false;
+    return set_authorizer(db, sqliteAuthorizer, null) == SQLITE_OK;
+}
+
 pub export fn sa_node_plugin_sqlite_open(path_ptr: ?[*]const u8, path_len: u64, out_db: ?*?*anyopaque) u32 {
     const api = loadSqliteApi() orelse return fail();
     const path = path_ptr.?[0..path_len];
+    if (!sqlitePathGateAllows(path)) return fail();
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path, 0) catch return fail();
     defer std.heap.page_allocator.free(path_z);
     var db: ?*Sqlite3 = null;
     if (api.open_v2(path_z.ptr, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_URI, null) != SQLITE_OK) return fail();
+    if (!sqliteInstallAuthorizer(api, db)) {
+        _ = api.close(db);
+        return fail();
+    }
     const handle = std.heap.page_allocator.create(SqliteDbHandle) catch return fail();
     handle.* = .{ .db = db };
     out_db.?.* = @ptrCast(handle);
@@ -9899,6 +9952,7 @@ fn sqlitePagesArg(pages: u64) c_int {
 pub export fn sa_node_plugin_sqlite_backup_init(db_ptr: ?*anyopaque, path_ptr: ?[*]const u8, path_len: u64, out_backup: ?*?*anyopaque) u32 {
     const api = loadSqliteApi() orelse return fail();
     const source: *SqliteDbHandle = @ptrCast(@alignCast(db_ptr orelse return fail()));
+    if (!sqlitePathGateAllows(path_ptr.?[0..path_len])) return fail();
     const path_z = std.heap.page_allocator.dupeSentinel(u8, path_ptr.?[0..path_len], 0) catch return fail();
     defer std.heap.page_allocator.free(path_z);
     var dest: ?*Sqlite3 = null;

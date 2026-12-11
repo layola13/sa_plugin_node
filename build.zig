@@ -69,6 +69,14 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const policy_bootstrap_module = b.createModule(.{
+        .root_source_file = .{ .cwd_relative = b.pathJoin(&.{ sci_root, "src", "runtime", "policy_bootstrap.zig" }) },
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    policy_bootstrap_module.addImport("sio", sio_module);
+    root_module.addImport("policy_bootstrap", policy_bootstrap_module);
     root_module.addImport("plugin_api", plugin_api);
     root_module.addImport("sio", sio_module);
     root_module.addImport("sa_http2", sa_http2);
